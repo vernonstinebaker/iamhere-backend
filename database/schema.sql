@@ -825,6 +825,22 @@ JOIN desks d ON c.desk_id = d.id
 WHERE u.deleted_at IS NULL
   AND d.deleted_at IS NULL;
 
+-- View: Audit logs with resolved admin username
+CREATE OR REPLACE VIEW v_audit_logs AS
+SELECT 
+    a.id,
+    a.admin_user_id,
+    u.username AS admin_username,
+    a.action_type,
+    a.entity_type,
+    a.entity_id,
+    a.details,
+    a.ip_address,
+    a.user_agent,
+    a.created_at
+FROM audit_logs a
+LEFT JOIN users u ON a.admin_user_id = u.id;
+
 -- ============================================
 -- INITIAL DATA
 -- ============================================
