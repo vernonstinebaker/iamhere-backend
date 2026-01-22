@@ -7,7 +7,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 -- Create ENUM types
 CREATE TYPE user_role AS ENUM ('user', 'admin');
 CREATE TYPE action_type AS ENUM ('create', 'update', 'delete', 'login', 'logout');
-CREATE TYPE entity_type AS ENUM ('user', 'desk', 'check_in', 'role');
+CREATE TYPE entity_type AS ENUM ('user', 'desk', 'check_in', 'zone');
 
 -- ============================================
 -- TABLES
@@ -278,11 +278,13 @@ RETURNS JSONB AS $$
 DECLARE
     v_current_user_id UUID;
     v_current_user_role user_role;
+    v_current_username TEXT;
     v_active_check_in check_ins%ROWTYPE;
     v_desk_occupant check_ins%ROWTYPE;
     v_occupant_username TEXT;
     v_check_in_id UUID;
     v_desk_name TEXT;
+    v_desk_zone TEXT;
 BEGIN
     -- Get current user from token
     -- This will be set by PostgREST from JWT claims
@@ -299,6 +301,9 @@ BEGIN
             'error', 'Not authenticated'
         );
     END IF;
+
+    -- Get current user's username for audit
+    SELECT username INTO v_current_username FROM users WHERE id = v_current_user_id;
 
     -- Check for active check-in by current user
     SELECT * INTO v_active_check_in
@@ -336,8 +341,8 @@ BEGIN
         END IF;
     END IF;
 
-    -- Get desk name for response (and validate desk exists and is active)
-    SELECT name INTO v_desk_name
+    -- Get desk name and zone for response (and validate desk exists and is active)
+    SELECT name, zone INTO v_desk_name, v_desk_zone
     FROM desks
     WHERE id = p_desk_id AND is_active = true AND deleted_at IS NULL;
 
@@ -376,6 +381,20 @@ BEGIN
     VALUES (v_current_user_id, p_desk_id)
     RETURNING id INTO v_check_in_id;
 
+    -- Log audit entry for check-in
+    INSERT INTO audit_logs (admin_user_id, action_type, entity_type, entity_id, details)
+    VALUES (
+        v_current_user_id, 
+        'create', 
+        'check_in', 
+        v_check_in_id, 
+        jsonb_build_object(
+            'username', v_current_username,
+            'desk_name', v_desk_name,
+            'desk_zone', v_desk_zone
+        )
+    );
+
     RETURN jsonb_build_object(
         'success', true,
         'check_in_id', v_check_in_id,
@@ -398,6 +417,7 @@ DECLARE
     v_check_in check_ins%ROWTYPE;
     v_checked_out_username TEXT;
     v_desk_name TEXT;
+    v_desk_zone TEXT;
     v_duration_seconds INTEGER;
     v_is_forced_checkout BOOLEAN := false;
 BEGIN
@@ -456,7 +476,7 @@ BEGIN
 
     -- Get user and desk info for audit log
     SELECT username INTO v_checked_out_username FROM users WHERE id = v_check_in.user_id;
-    SELECT name INTO v_desk_name FROM desks WHERE id = v_check_in.desk_id;
+    SELECT name, zone INTO v_desk_name, v_desk_zone FROM desks WHERE id = v_check_in.desk_id;
 
     -- Calculate duration
     v_duration_seconds := EXTRACT(EPOCH FROM (NOW() - v_check_in.check_in_time))::INTEGER;
@@ -469,23 +489,22 @@ BEGIN
         updated_at = NOW()
     WHERE id = v_check_in.id;
 
-    -- Log audit entry for force checkout
-    IF v_is_forced_checkout THEN
-        INSERT INTO audit_logs (admin_user_id, action_type, entity_type, entity_id, details)
-        VALUES (
-            v_current_user_id, 
-            'update', 
-            'check_in', 
-            v_check_in.id, 
-            jsonb_build_object(
-                'admin_username', v_current_username,
-                'checked_out_user', v_checked_out_username,
-                'desk_name', v_desk_name,
-                'forced', true,
-                'duration_seconds', v_duration_seconds
-            )
-        );
-    END IF;
+    -- Log audit entry for ALL checkouts
+    INSERT INTO audit_logs (admin_user_id, action_type, entity_type, entity_id, details)
+    VALUES (
+        v_current_user_id, 
+        'update', 
+        'check_in', 
+        v_check_in.id, 
+        jsonb_build_object(
+            'username', v_checked_out_username,
+            'desk_name', v_desk_name,
+            'desk_zone', v_desk_zone,
+            'duration_seconds', v_duration_seconds,
+            'forced', v_is_forced_checkout,
+            'admin_username', CASE WHEN v_is_forced_checkout THEN v_current_username ELSE NULL END
+        )
+    );
 
     RETURN jsonb_build_object(
         'success', true,
@@ -735,6 +754,70 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- Trigger function for zone audit logging
+CREATE OR REPLACE FUNCTION audit_zone_changes()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_action action_type;
+    v_details JSONB;
+    v_admin_id UUID;
+BEGIN
+    -- Try to get admin user from session
+    BEGIN
+        v_admin_id := current_setting('app.current_user_id', true)::UUID;
+    EXCEPTION WHEN OTHERS THEN
+        v_admin_id := NULL;
+    END;
+
+    IF TG_OP = 'INSERT' THEN
+        v_action := 'create';
+        v_details := jsonb_build_object(
+            'name', NEW.name,
+            'description', NEW.description
+        );
+        INSERT INTO audit_logs (admin_user_id, action_type, entity_type, entity_id, details)
+        VALUES (v_admin_id, v_action, 'zone', NEW.id, v_details);
+        RETURN NEW;
+    ELSIF TG_OP = 'UPDATE' THEN
+        v_action := 'update';
+        v_details := jsonb_build_object('name', NEW.name, 'changes', '[]'::jsonb);
+        
+        -- Track specific changes
+        IF OLD.name != NEW.name THEN
+            v_details := jsonb_set(v_details, '{changes}', 
+                v_details->'changes' || jsonb_build_object('field', 'name', 'old', OLD.name, 'new', NEW.name));
+        END IF;
+        IF OLD.description IS DISTINCT FROM NEW.description THEN
+            v_details := jsonb_set(v_details, '{changes}', 
+                v_details->'changes' || jsonb_build_object('field', 'description', 'old', OLD.description, 'new', NEW.description));
+        END IF;
+        IF OLD.is_active != NEW.is_active THEN
+            v_details := jsonb_set(v_details, '{changes}', 
+                v_details->'changes' || jsonb_build_object('field', 'is_active', 'old', OLD.is_active, 'new', NEW.is_active));
+        END IF;
+        IF OLD.deleted_at IS DISTINCT FROM NEW.deleted_at AND NEW.deleted_at IS NOT NULL THEN
+            -- Soft delete
+            v_action := 'delete';
+            v_details := jsonb_build_object('name', OLD.name, 'soft_delete', true);
+        END IF;
+        
+        -- Only log if there are actual changes
+        IF v_action = 'delete' OR jsonb_array_length(v_details->'changes') > 0 THEN
+            INSERT INTO audit_logs (admin_user_id, action_type, entity_type, entity_id, details)
+            VALUES (v_admin_id, v_action, 'zone', NEW.id, v_details);
+        END IF;
+        RETURN NEW;
+    ELSIF TG_OP = 'DELETE' THEN
+        v_action := 'delete';
+        v_details := jsonb_build_object('name', OLD.name, 'hard_delete', true);
+        INSERT INTO audit_logs (admin_user_id, action_type, entity_type, entity_id, details)
+        VALUES (v_admin_id, v_action, 'zone', OLD.id, v_details);
+        RETURN OLD;
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
 -- Create the audit triggers
 CREATE TRIGGER audit_users_trigger
     AFTER INSERT OR UPDATE OR DELETE ON users
@@ -743,6 +826,10 @@ CREATE TRIGGER audit_users_trigger
 CREATE TRIGGER audit_desks_trigger
     AFTER INSERT OR UPDATE OR DELETE ON desks
     FOR EACH ROW EXECUTE FUNCTION audit_desk_changes();
+
+CREATE TRIGGER audit_zones_trigger
+    AFTER INSERT OR UPDATE OR DELETE ON zones
+    FOR EACH ROW EXECUTE FUNCTION audit_zone_changes();
 
 -- ============================================
 -- LOGOUT FUNCTION
