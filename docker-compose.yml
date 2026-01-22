@@ -1,0 +1,35 @@
+services:
+  postgrest-iamhere:
+    image: postgrest/postgrest:latest
+    container_name: iamhere-postgrest
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      PGRST_DB_URI: postgres://iamhere_api:${POSTGRES_PASSWORD}@training-backend-db-1:5432/iamhere
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_POOL: 10
+      PGRST_SERVER_HOST: 0.0.0.0
+      PGRST_SERVER_PORT: 3001
+      PGRST_API_BASE_URI: /api
+      # Must match the signing secret used by login_user().
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_JWT_AUD: iamhere
+      PGRST_JWT_ISS: iamhere
+      PGRST_ROLE_CLAIM_KEY: ".role"
+      # Expose the JWT secret to SQL via current_setting('app.settings.jwt_secret', true)
+      PGRST_APP_SETTINGS_JWT_SECRET: ${JWT_SECRET}
+      # Populate app.current_user_* GUCs from JWT claims before each request.
+      PGRST_DB_PRE_REQUEST: public.request_pre_request
+      PGRST_DB_ANON_ROLE: iamhere_api
+      PGRST_CORS_ALLOWED_ORIGINS: "*"
+      PGRST_CORS_ALLOWED_HEADERS: "Authorization, Content-Type, Accept"
+      PGRST_CORS_ALLOWED_METHODS: "GET, POST, PATCH, DELETE, OPTIONS"
+      PGRST_CORS_MAX_AGE: 86400
+      PGRST_SERVER_HEADER: "PostgREST/15.0.0"
+    networks:
+      - training-backend_default
+
+networks:
+  training-backend_default:
+    external: true
