@@ -423,7 +423,188 @@ BEGIN
     RAISE NOTICE '✓ Test 13 PASSED: Database triggers are configured (% triggers)', trigger_count;
 END $$;
 
--- Test 14: Clean up test data
+-- Test 14: Test zone CRUD operations
+DO $$
+DECLARE
+    test_zone_id UUID;
+    result_count INTEGER;
+BEGIN
+    -- Create a test zone
+    INSERT INTO zones (name, description, is_active)
+    VALUES ('Test Zone', 'SQL test zone', true)
+    RETURNING id INTO test_zone_id;
+    
+    IF test_zone_id IS NULL THEN
+        RAISE EXCEPTION 'Failed to create zone';
+    END IF;
+    
+    -- Update the zone
+    UPDATE zones
+    SET name = 'Test Zone Updated', description = 'Updated description'
+    WHERE id = test_zone_id;
+    
+    -- Verify update
+    SELECT COUNT(*) INTO result_count
+    FROM zones
+    WHERE id = test_zone_id AND name = 'Test Zone Updated';
+    
+    IF result_count != 1 THEN
+        RAISE EXCEPTION 'Failed to update zone';
+    END IF;
+    
+    -- Soft-delete the zone
+    UPDATE zones
+    SET deleted_at = NOW()
+    WHERE id = test_zone_id;
+    
+    -- Verify soft-delete (should not appear in active zones)
+    SELECT COUNT(*) INTO result_count
+    FROM zones
+    WHERE id = test_zone_id AND deleted_at IS NULL;
+    
+    IF result_count != 0 THEN
+        RAISE EXCEPTION 'Soft-delete failed: zone still appears as active';
+    END IF;
+    
+    -- Verify zone exists but is soft-deleted
+    SELECT COUNT(*) INTO result_count
+    FROM zones
+    WHERE id = test_zone_id AND deleted_at IS NOT NULL;
+    
+    IF result_count != 1 THEN
+        RAISE EXCEPTION 'Soft-delete failed: zone not found';
+    END IF;
+    
+    -- Clean up test zone
+    DELETE FROM zones WHERE id = test_zone_id;
+    
+    RAISE NOTICE '✓ Test 14 PASSED: Zone CRUD operations work correctly';
+END $$;
+
+-- Test 15: Test desk CRUD operations
+DO $$
+DECLARE
+    test_desk_id UUID;
+    test_zone_id UUID;
+    result_count INTEGER;
+BEGIN
+    -- Create a test zone first
+    INSERT INTO zones (name, description, is_active)
+    VALUES ('Test Desk Zone', 'For desk tests', true)
+    RETURNING id INTO test_zone_id;
+    
+    -- Create a test desk
+    INSERT INTO desks (name, zone, description, is_active)
+    VALUES ('Test Desk', test_zone_id::TEXT, 'SQL test desk', true)
+    RETURNING id INTO test_desk_id;
+    
+    IF test_desk_id IS NULL THEN
+        RAISE EXCEPTION 'Failed to create desk';
+    END IF;
+    
+    -- Update the desk
+    UPDATE desks
+    SET name = 'Test Desk Updated', description = 'Updated desk description'
+    WHERE id = test_desk_id;
+    
+    -- Verify update
+    SELECT COUNT(*) INTO result_count
+    FROM desks
+    WHERE id = test_desk_id AND name = 'Test Desk Updated';
+    
+    IF result_count != 1 THEN
+        RAISE EXCEPTION 'Failed to update desk';
+    END IF;
+    
+    -- Soft-delete the desk
+    UPDATE desks
+    SET deleted_at = NOW()
+    WHERE id = test_desk_id;
+    
+    -- Verify soft-delete (should not appear in active desks)
+    SELECT COUNT(*) INTO result_count
+    FROM desks
+    WHERE id = test_desk_id AND deleted_at IS NULL;
+    
+    IF result_count != 0 THEN
+        RAISE EXCEPTION 'Soft-delete failed: desk still appears as active';
+    END IF;
+    
+    -- Verify desk exists but is soft-deleted
+    SELECT COUNT(*) INTO result_count
+    FROM desks
+    WHERE id = test_desk_id AND deleted_at IS NOT NULL;
+    
+    IF result_count != 1 THEN
+        RAISE EXCEPTION 'Soft-delete failed: desk not found';
+    END IF;
+    
+    -- Clean up test desk and zone
+    DELETE FROM desks WHERE id = test_desk_id;
+    DELETE FROM zones WHERE id = test_zone_id;
+    
+    RAISE NOTICE '✓ Test 15 PASSED: Desk CRUD operations work correctly';
+END $$;
+
+-- Test 16: Test user CRUD operations
+DO $$
+DECLARE
+    test_user_id UUID;
+    result_count INTEGER;
+BEGIN
+    -- Create a test user
+    INSERT INTO users (username, password_hash, role, is_active)
+    VALUES ('testuser_sql', '$2a$06$rH5kM5J3J3J3J3J3J3J3O', 'user', true)
+    RETURNING id INTO test_user_id;
+    
+    IF test_user_id IS NULL THEN
+        RAISE EXCEPTION 'Failed to create user';
+    END IF;
+    
+    -- Update the user
+    UPDATE users
+    SET username = 'testuser_sql_updated'
+    WHERE id = test_user_id;
+    
+    -- Verify update
+    SELECT COUNT(*) INTO result_count
+    FROM users
+    WHERE id = test_user_id AND username = 'testuser_sql_updated';
+    
+    IF result_count != 1 THEN
+        RAISE EXCEPTION 'Failed to update user';
+    END IF;
+    
+    -- Soft-delete the user
+    UPDATE users
+    SET deleted_at = NOW()
+    WHERE id = test_user_id;
+    
+    -- Verify soft-delete (should not appear in active users)
+    SELECT COUNT(*) INTO result_count
+    FROM users
+    WHERE id = test_user_id AND deleted_at IS NULL;
+    
+    IF result_count != 0 THEN
+        RAISE EXCEPTION 'Soft-delete failed: user still appears as active';
+    END IF;
+    
+    -- Verify user exists but is soft-deleted
+    SELECT COUNT(*) INTO result_count
+    FROM users
+    WHERE id = test_user_id AND deleted_at IS NOT NULL;
+    
+    IF result_count != 1 THEN
+        RAISE EXCEPTION 'Soft-delete failed: user not found';
+    END IF;
+    
+    -- Clean up test user
+    DELETE FROM users WHERE id = test_user_id;
+    
+    RAISE NOTICE '✓ Test 16 PASSED: User CRUD operations work correctly';
+END $$;
+
+-- Test 17: Clean up test data
 DO $$
 BEGIN
     DELETE FROM check_ins WHERE user_id = (SELECT id FROM users WHERE username = 'testuser');
