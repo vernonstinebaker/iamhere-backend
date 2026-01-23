@@ -1,12 +1,33 @@
 services:
+  postgres:
+    image: postgres:17
+    container_name: iamhere-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: iamhere
+      POSTGRES_USER: iamhere_api
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - iamhere_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iamhere_api -d iamhere"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   postgrest-iamhere:
     image: postgrest/postgrest:latest
     container_name: iamhere-postgrest
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "3001:3001"
     environment:
-      PGRST_DB_URI: postgres://iamhere_api:${POSTGRES_PASSWORD}@training-backend-db-1:5432/iamhere
+      PGRST_DB_URI: postgres://iamhere_api:${POSTGRES_PASSWORD}@postgres:5432/iamhere
       PGRST_DB_SCHEMAS: public
       PGRST_DB_POOL: 10
       PGRST_SERVER_HOST: 0.0.0.0
@@ -27,9 +48,6 @@ services:
       PGRST_CORS_ALLOWED_METHODS: "GET, POST, PATCH, DELETE, OPTIONS"
       PGRST_CORS_MAX_AGE: 86400
       PGRST_SERVER_HEADER: "PostgREST/15.0.0"
-    networks:
-      - training-backend_default
 
-networks:
-  training-backend_default:
-    external: true
+volumes:
+  iamhere_db_data:

@@ -28,6 +28,14 @@ docker-compose down
 docker-compose down -v && docker-compose up -d
 ```
 
+## Architecture
+
+The backend is a self-contained Docker Compose stack with:
+- **PostgreSQL 17**: Database on port 5433 (host) / 5432 (container)
+- **PostgREST**: RESTful API on port 3001
+
+All services run in their own containers with persistent data storage via Docker volumes.
+
 ## API Endpoints
 
 The API is available at `http://localhost:3001`
@@ -74,12 +82,14 @@ Environment variables in `docker-compose.yml`:
 
 | Variable | Description |
 |----------|-------------|
-| `POSTGRES_DB` | Database name |
-| `POSTGRES_USER` | Database user |
-| `POSTGRES_PASSWORD` | Database password |
+| `POSTGRES_DB` | Database name (iamhere) |
+| `POSTGRES_USER` | Database user (iamhere_api) |
+| `POSTGRES_PASSWORD` | Database password (${POSTGRES_PASSWORD}) |
 | `PGRST_JWT_SECRET` | JWT signing secret (min 32 chars) |
-| `PGRST_DB_SCHEMA` | Schema to expose |
-| `PGRST_DB_ANON_ROLE` | Anonymous role |
+| `PGRST_DB_SCHEMA` | Schema to expose (public) |
+| `PGRST_DB_ANON_ROLE` | Anonymous role (iamhere_api) |
+
+To override the JWT secret, set the `JWT_SECRET` environment variable before running `docker-compose up`.
 
 ## License
 
