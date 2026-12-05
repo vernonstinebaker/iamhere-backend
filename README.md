@@ -9,8 +9,6 @@ The iOS/iPadOS/macOS client and the Deno/Fresh web app both talk to this API. Th
 - [iamhere-swiftapp](https://github.com/vernonstinebaker/iamhere-swiftapp) — SwiftUI client
 - [iamhere-frontend](https://github.com/vernonstinebaker/iamhere-frontend) — Deno/Fresh web app
 
-GitHub links are placeholders until those repositories are published.
-
 ## Requirements
 
 - Docker and Docker Compose
