@@ -1,7 +1,9 @@
-# PostgREST Configuration for iamhere
+# PostgREST reference config for iamhere.
+# Runtime settings come from docker-compose.yml environment variables.
+# Do not put real passwords or JWT secrets in this file.
 
-# Database connection
-db-uri = "postgres://iamhere_api:${POSTGRES_PASSWORD}@training-backend-db-1:5432/iamhere"
+# Database connection (set POSTGRES_PASSWORD in .env)
+db-uri = "postgres://iamhere_api:${POSTGRES_PASSWORD}@postgres:5432/iamhere"
 
 # Database schema
 db-schema = "public"
@@ -15,37 +17,20 @@ server-port = 3001
 
 # API settings
 api-base-uri = "/api"
-openapi-server-uri = "http://localhost:3001/api"
 
-# JWT settings
+# JWT settings (set JWT_SECRET in .env)
 jwt-secret = "${JWT_SECRET}"
 jwt-aud = "iamhere"
 jwt-iss = "iamhere"
 
 # Role claim key
-role-claim-key = "role"
+role-claim-key = ".role"
 
-# Extra JWT claims
-jwt-extra-claims = "user_id,username"
-
-# Settings to set on connection
-app-settings.jwt-secret = "${JWT_SECRET}"
-
-# Anonym role (for public endpoints)
+# Anon role (for public endpoints)
 # db-anon-role = "iamhere_anon"
-
-# Pre-request function to extract user_id from JWT
-# This will be handled via a schema pre-request function in production
-# For now, we'll use a simpler approach
 
 # CORS
 server-cors-allowed-origins = "*"
 server-cors-allowed-headers = "Authorization, Content-Type, Accept"
 server-cors-allowed-methods = "GET, POST, PATCH, DELETE, OPTIONS"
 server-cors-max-age = 86400
-
-# Server headers
-server-header = "PostgREST/15.0.0"
-
-# Security
-server-unix-socket-mode = "0660"

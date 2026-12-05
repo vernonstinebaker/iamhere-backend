@@ -1,96 +1,50 @@
-# iamhere Backend
+# iamhere-backend
 
-PostgreSQL database and PostgREST API for the iamhere desk check-in/check-out system.
+PostgreSQL database and PostgREST API for the iamhere desk check-in system.
 
-## Overview
+The iOS/iPadOS/macOS client and the Deno/Fresh web app both talk to this API. This back end is a separate project; it is not embedded in the apps.
 
-The backend consists of:
-- **PostgreSQL 17**: Database with schema, stored procedures, views, and RLS policies
-- **PostgREST**: RESTful API layer that exposes the database via HTTP
+## Clients
+
+- [iamhere-swiftapp](https://github.com/vernonstinebaker/iamhere-swiftapp) — SwiftUI client
+- [iamhere-frontend](https://github.com/vernonstinebaker/iamhere-frontend) — Deno/Fresh web app
+
+GitHub links are placeholders until those repositories are published.
 
 ## Requirements
 
 - Docker and Docker Compose
 
-## Quick Start
+## Quick start
 
 ```bash
-# Start the backend (PostgreSQL + PostgREST)
-docker-compose up -d
+cp .env.example .env
+# Edit .env and set POSTGRES_PASSWORD and a long random JWT_SECRET.
 
-# View logs
-docker-compose logs -f
-
-# Stop the backend
-docker-compose down
-
-# Reset database (destroys all data)
-docker-compose down -v && docker-compose up -d
+docker compose up -d
 ```
+
+The API listens on port 3001 by default. Postgres is published on host port 5433.
+
+Copy `database/seed.example.sql` if you want local sample desks, and create users through `register_user` — do not commit credentials.
 
 ## Architecture
 
-The backend is a self-contained Docker Compose stack with:
-- **PostgreSQL 17**: Database on port 5433 (host) / 5432 (container)
-- **PostgREST**: RESTful API on port 3001
+A self-contained Docker Compose stack:
 
-All services run in their own containers with persistent data storage via Docker volumes.
+- PostgreSQL 17 — schema, stored procedures, views, and row-level security
+- PostgREST — REST API over that database
 
-## API Endpoints
-
-The API is available at `http://localhost:3001`
-
-### Authentication
-- `POST /rpc/register_user` - Register a new user
-- `POST /rpc/login_user` - Login and get JWT token
-
-### Check-in/Check-out
-- `POST /rpc/check_in_user` - Check in to a desk
-- `POST /rpc/check_out_user` - Check out from current desk
-- `POST /rpc/get_user_status` - Get current check-in status
-
-### Data Access
-- `GET /desks` - List all desks
-- `GET /users` - List all users (admin only)
-- `GET /zones` - List all zones
-- `GET /v_active_check_ins` - View active check-ins
-- `GET /v_check_in_history` - View check-in history
-- `GET /audit_logs` - View audit logs (admin only)
-
-## Database Schema
-
-### Tables
-- `users` - User accounts with roles (user/admin)
-- `desks` - Physical desk locations
-- `zones` - Logical groupings of desks
-- `check_ins` - Check-in/check-out records
-- `audit_logs` - System audit trail
-
-### Views
-- `v_active_check_ins` - Currently active check-ins with user/desk details
-- `v_check_in_history` - Historical check-ins with user/desk details
-
-## Test Credentials
-
-| Username | Password | Role |
-|----------|----------|------|
-| admin | your-password | admin |
+Data is stored in a Docker volume.
 
 ## Configuration
 
-Environment variables in `docker-compose.yml`:
+Runtime secrets come from a gitignored `.env` file. See `.env.example` for the required variable names. Do not put passwords or JWT secrets in `docker-compose.yml`, `postgrest/config`, or this README.
 
-| Variable | Description |
-|----------|-------------|
-| `POSTGRES_DB` | Database name (iamhere) |
-| `POSTGRES_USER` | Database user (iamhere_api) |
-| `POSTGRES_PASSWORD` | Database password (${POSTGRES_PASSWORD}) |
-| `PGRST_JWT_SECRET` | JWT signing secret (min 32 chars) |
-| `PGRST_DB_SCHEMA` | Schema to expose (public) |
-| `PGRST_DB_ANON_ROLE` | Anonymous role (iamhere_api) |
+## API
 
-To override the JWT secret, set the `JWT_SECRET` environment variable before running `docker-compose up`.
+Authentication and check-in are exposed as PostgREST RPC functions, including `register_user`, `login_user`, `check_in_user`, `check_out_user`, and `get_user_status`. Tables and views such as `desks`, `zones`, `v_active_check_ins`, and `v_check_in_history` are available according to the role in the JWT.
 
-## License
+## License and support
 
-MIT
+This project is licensed under the MIT License (see LICENSE). The software is provided "as is", without warranty of any kind, including merchantability or fitness for a particular purpose. There is no guarantee of ongoing development, maintenance, or support.

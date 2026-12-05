@@ -932,26 +932,8 @@ LEFT JOIN users u ON a.admin_user_id = u.id;
 -- INITIAL DATA
 -- ============================================
 
--- Create admin user (password: your-password)
-INSERT INTO users (username, password_hash, role)
-VALUES (
-    'admin',
-    crypt('your-password', gen_salt('bf')),
-    'admin'
-);
-
--- Insert sample desks
-INSERT INTO desks (name, zone, description) VALUES
-('Desk-1', 'Zone A', 'Standard desk in Zone A'),
-('Desk-2', 'Zone A', 'Standard desk in Zone A'),
-('Desk-3', 'Zone A', 'Standard desk in Zone A'),
-('Desk-4', 'Zone B', 'Standard desk in Zone B'),
-('Desk-5', 'Zone B', 'Standard desk in Zone B'),
-('Desk-6', 'Zone B', 'Standard desk in Zone B'),
-('Desk-7', 'Zone C', 'Standard desk in Zone C'),
-('Desk-8', 'Zone C', 'Standard desk in Zone C'),
-('Conference Room 1', 'Zone C', 'Large conference room'),
-('Conference Room 2', 'Zone C', 'Small conference room');
+-- Optional local sample data can be loaded from database/seed.example.sql.
+-- Do not commit real user credentials or production data.
 
 -- ============================================
 -- CREATE DATABASE USER FOR API
@@ -960,7 +942,7 @@ INSERT INTO desks (name, zone, description) VALUES
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'iamhere_api') THEN
-        CREATE ROLE iamhere_api WITH LOGIN PASSWORD '${POSTGRES_PASSWORD}';
+        CREATE ROLE iamhere_api WITH LOGIN;
     END IF;
 END
 $$;

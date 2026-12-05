@@ -19,3 +19,9 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local secrets and database dumps
+.env
+*.sql.bak
+*backup*.sql
+iamhere_backup_*.sql
